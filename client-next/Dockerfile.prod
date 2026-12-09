@@ -41,12 +41,20 @@ WORKDIR /app
 ENV NODE_ENV=production
 
 # Apenas arquivos necessários para runtime
-COPY --from=builder /app/package.json ./
-COPY --from=builder /app/.next ./.next
-COPY --from=builder /app/public ./public
-COPY --from=builder /app/node_modules ./node_modules
-COPY --from=builder /app/next.config.* ./
+# (pertencentes ao usuário "node" para que .next/cache seja gravável sem root)
+COPY --from=builder --chown=node:node /app/package.json ./
+COPY --from=builder --chown=node:node /app/.next ./.next
+COPY --from=builder --chown=node:node /app/public ./public
+COPY --from=builder --chown=node:node /app/node_modules ./node_modules
+COPY --from=builder --chown=node:node /app/next.config.* ./
+
+# Não rodar como root
+USER node
 
 EXPOSE 3000
+
+# Detecta event loop travado: se a home não responder em 5s, o container fica "unhealthy"
+HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:3000/',{signal:AbortSignal.timeout(5000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
 CMD ["npm", "run", "start"]
